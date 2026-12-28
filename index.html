@@ -37,6 +37,7 @@
                         <div class="input-group">
                             <label for="a1">A1: Social Interaction</label>
                             <select name="a1" id="a1" required>
+                                <option value="" disabled selected>Select an option...</option>
                                 <option value="1">Yes (Risk / Trait Present)</option>
                                 <option value="0">No (Typical Behavior)</option>
                             </select>
@@ -44,6 +45,7 @@
                         <div class="input-group">
                             <label for="a2">A2: Shared Attention</label>
                             <select name="a2" id="a2" required>
+                                <option value="" disabled selected>Select an option...</option>
                                 <option value="1">Yes (Risk / Trait Present)</option>
                                 <option value="0">No (Typical Behavior)</option>
                             </select>
@@ -51,6 +53,7 @@
                         <div class="input-group">
                             <label for="a3">A3: Social Communication</label>
                             <select name="a3" id="a3" required>
+                                <option value="" disabled selected>Select an option...</option>
                                 <option value="1">Yes (Risk / Trait Present)</option>
                                 <option value="0">No (Typical Behavior)</option>
                             </select>
@@ -58,6 +61,7 @@
                         <div class="input-group">
                             <label for="a4">A4: Imagination</label>
                             <select name="a4" id="a4" required>
+                                <option value="" disabled selected>Select an option...</option>
                                 <option value="1">Yes (Risk / Trait Present)</option>
                                 <option value="0">No (Typical Behavior)</option>
                             </select>
@@ -65,6 +69,7 @@
                         <div class="input-group">
                             <label for="a5">A5: Repetitive Behavior</label>
                             <select name="a5" id="a5" required>
+                                <option value="" disabled selected>Select an option...</option>
                                 <option value="1">Yes (Risk / Trait Present)</option>
                                 <option value="0">No (Typical Behavior)</option>
                             </select>
@@ -72,6 +77,7 @@
                         <div class="input-group">
                             <label for="a6">A6: Social Interest</label>
                             <select name="a6" id="a6" required>
+                                <option value="" disabled selected>Select an option...</option>
                                 <option value="1">Yes (Risk / Trait Present)</option>
                                 <option value="0">No (Typical Behavior)</option>
                             </select>
@@ -79,6 +85,7 @@
                         <div class="input-group">
                             <label for="a7">A7: Attention to Detail</label>
                             <select name="a7" id="a7" required>
+                                <option value="" disabled selected>Select an option...</option>
                                 <option value="1">Yes (Risk / Trait Present)</option>
                                 <option value="0">No (Typical Behavior)</option>
                             </select>
@@ -86,6 +93,7 @@
                         <div class="input-group">
                             <label for="a8">A8: Communication Development</label>
                             <select name="a8" id="a8" required>
+                                <option value="" disabled selected>Select an option...</option>
                                 <option value="1">Yes (Risk / Trait Present)</option>
                                 <option value="0">No (Typical Behavior)</option>
                             </select>
@@ -93,6 +101,7 @@
                         <div class="input-group">
                             <label for="a9">A9: Play & Social Interaction</label>
                             <select name="a9" id="a9" required>
+                                <option value="" disabled selected>Select an option...</option>
                                 <option value="1">Yes (Risk / Trait Present)</option>
                                 <option value="0">No (Typical Behavior)</option>
                             </select>
@@ -100,6 +109,7 @@
                         <div class="input-group">
                             <label for="a10">A10: Understanding Others</label>
                             <select name="a10" id="a10" required>
+                                <option value="" disabled selected>Select an option...</option>
                                 <option value="1">Yes (Risk / Trait Present)</option>
                                 <option value="0">No (Typical Behavior)</option>
                             </select>
@@ -115,6 +125,7 @@
                         <div class="input-group">
                             <label for="sex">Sex</label>
                             <select name="sex" id="sex" required>
+                                <option value="" disabled selected>Select an option...</option>
                                 <option value="m">Male</option>
                                 <option value="f">Female</option>
                             </select>
@@ -122,6 +133,7 @@
                         <div class="input-group">
                             <label for="jaundice">Jaundice History</label>
                             <select name="jaundice" id="jaundice" required>
+                                <option value="" disabled selected>Select an option...</option>
                                 <option value="no">No</option>
                                 <option value="yes">Yes</option>
                             </select>
@@ -129,6 +141,7 @@
                         <div class="input-group">
                             <label for="family_asd">Family History of ASD</label>
                             <select name="family_asd" id="family_asd" required>
+                                <option value="" disabled selected>Select an option...</option>
                                 <option value="no">No</option>
                                 <option value="yes">Yes</option>
                             </select>
@@ -166,10 +179,14 @@
                             <h4 id="prediction-text">Analysis Pending</h4>
                             <p id="analysis-message">Complete the form to see the autism screening result.</p>
                             
-                            <!-- Exaplainable AI Section -->
+                            <!-- Explainable AI Section -->
                             <div class="xai-container hidden" id="xai-container">
                                 <h5>Why this prediction? (Key Factors)</h5>
-                                <div style="position: relative; height: 180px; width: 100%;">
+                                <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: #94a3b8; margin-bottom: 0.6rem;">
+                                    <span><span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: #10b981; margin-right: 5px; vertical-align: middle;"></span>Away from ASD (&minus;)</span>
+                                    <span><span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: #ef4444; margin-right: 5px; vertical-align: middle;"></span>Towards ASD (+)</span>
+                                </div>
+                                <div style="position: relative; height: 210px; width: 100%;">
                                     <canvas id="shapChart"></canvas>
                                 </div>
                             </div>

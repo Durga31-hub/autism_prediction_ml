@@ -19,45 +19,86 @@ document.addEventListener('DOMContentLoaded', () => {
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
+
+        if (!form.checkValidity()) {
+            form.reportValidity();
+            return;
+        }
         
         // Show loading state
         btnText.classList.add('hidden');
         btnLoader.classList.remove('hidden');
         submitBtn.disabled = true;
 
-        const formData = new FormData(form);
-        const data = {};
-        
-        formData.forEach((value, key) => {
-            // Convert numerical strings to numbers
-            if (key.startsWith('a') && key.length <= 3) {
-                data[key] = parseInt(value);
-                // Save string for report 
-                data[`${key}_str`] = value === "1" ? "Trait Present (Risk)" : "Typical Behavior";
-            } else {
-                data[key] = value;
-            }
-        });
-
         try {
-            const response = await fetch('/predict', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify(data)
+            const formData = new FormData(form);
+            const data = {};
+
+            formData.forEach((value, key) => {
+                // Convert numerical strings to numbers
+                if (key.startsWith('a') && key.length <= 3) {
+                    data[key] = parseInt(value, 10);
+                    // Save string for report
+                    data[`${key}_str`] = value === "1" ? "Trait Present (Risk)" : "Typical Behavior";
+                } else {
+                    data[key] = value;
+                }
             });
 
-            const result = await response.json();
-
-            if (result.success) {
-                showResult(result, data);
-            } else {
-                alert('Error: ' + result.error);
+            let response;
+            try {
+                response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(data)
+                });
+            } catch (error) {
+                console.error('Network Error:', error);
+                alert('Could not reach the prediction server. Please check your connection and try again.');
+                return;
             }
-        } catch (error) {
-            console.error('Fetch Error:', error);
-            alert('Could not connect to the ML model server. Please ensure the backend is running.');
+
+            const contentType = response.headers.get('content-type') || '';
+            let result = null;
+
+            if (contentType.includes('application/json')) {
+                try {
+                    result = await response.json();
+                } catch (error) {
+                    console.error('JSON Parse Error:', error);
+                    alert(`Received an invalid JSON response from the server (HTTP ${response.status}).`);
+                    return;
+                }
+            } else {
+                const rawText = await response.text().catch(() => '');
+                console.error(`Non-JSON response (HTTP ${response.status}):`, rawText.slice(0, 300));
+                if (!response.ok) {
+                    alert(`Server error (HTTP ${response.status}). Please try again later.`);
+                } else {
+                    alert('Received an unexpected non-JSON response from the server.');
+                }
+                return;
+            }
+
+            if (!response.ok || !result || result.success !== true) {
+                const fallback = response.status >= 500
+                    ? `Server error (HTTP ${response.status}). Please try again later.`
+                    : `Request failed (HTTP ${response.status}).`;
+                const message = (result && typeof result.error === 'string' && result.error.trim())
+                    ? result.error
+                    : fallback;
+                alert(`Error: ${message}`);
+                return;
+            }
+
+            try {
+                showResult(result, data);
+            } catch (error) {
+                console.error('UI Render Error:', error);
+                alert('Prediction succeeded, but an error occurred while displaying the results.');
+            }
         } finally {
             // Reset button state
             btnText.classList.remove('hidden');
@@ -122,29 +163,40 @@ document.addEventListener('DOMContentLoaded', () => {
         if (resultData.factors && resultData.factors.length > 0) {
             // For the medical report
             const repFactors = document.getElementById('rep-factors');
-            if (repFactors) repFactors.innerHTML = '';
+            if (repFactors) repFactors.textContent = '';
             
             const labels = [];
             const dataImpacts = [];
             const backgroundColors = [];
             
             resultData.factors.forEach(factorObj => {
+                const impact = Number(factorObj.impact);
+                const directionLabel = impact > 0
+                    ? 'Towards ASD'
+                    : (impact < 0 ? 'Away from ASD' : 'Neutral');
+                const formattedImpact = `${impact > 0 ? '+' : ''}${impact.toFixed(4)}`;
+
                 labels.push(factorObj.feature);
-                dataImpacts.push(Math.abs(factorObj.impact));
+                dataImpacts.push(impact);
                 
-                // Red if pushing towards Autism, Green if pushing away, neutral if small
-                const isASD = resultData.prediction.toUpperCase() === 'YES';
-                backgroundColors.push(isASD ? '#ef4444' : '#10b981');
+                // Red pushes towards ASD (YES), green pushes away from ASD (NO)
+                backgroundColors.push(impact > 0 ? '#ef4444' : (impact < 0 ? '#10b981' : '#94a3b8'));
                 
-                // Report update
+                // Report update (safe DOM text insertion)
                 if (repFactors) {
                     const repLi = document.createElement('li');
-                    repLi.innerHTML = `<strong>${factorObj.feature}</strong>: Impact value ${Math.abs(factorObj.impact).toFixed(4)}`;
+                    const strong = document.createElement('strong');
+                    strong.textContent = factorObj.feature;
+                    repLi.appendChild(strong);
+                    repLi.appendChild(document.createTextNode(`: ${formattedImpact} (${directionLabel})`));
                     repFactors.appendChild(repLi);
                 }
             });
             
             xaiContainer.classList.remove('hidden');
+
+            const maxAbsImpact = Math.max(...dataImpacts.map(v => Math.abs(v)), 0.1);
+            const axisLimit = Number((maxAbsImpact * 1.15).toFixed(2));
             
             // Draw Chart
             const ctx = document.getElementById('shapChart').getContext('2d');
@@ -157,7 +209,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 data: {
                     labels: labels,
                     datasets: [{
-                        label: 'Feature Impact Magnitude',
+                        label: 'SHAP Log-Odds Impact',
                         data: dataImpacts,
                         backgroundColor: backgroundColors,
                         borderRadius: 4
@@ -168,15 +220,43 @@ document.addEventListener('DOMContentLoaded', () => {
                     maintainAspectRatio: false,
                     indexAxis: 'y', // Make it horizontal
                     plugins: {
-                        legend: { display: false }
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => {
+                                    const val = Number(context.raw);
+                                    const dir = val > 0 ? 'Towards ASD' : (val < 0 ? 'Away from ASD' : 'Neutral');
+                                    const sign = val > 0 ? '+' : '';
+                                    return ` ${sign}${val.toFixed(4)} (${dir})`;
+                                }
+                            }
+                        }
                     },
                     scales: {
                         x: {
-                            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                            min: -axisLimit,
+                            max: axisLimit,
+                            title: {
+                                display: true,
+                                text: '← Away from ASD  |  SHAP Impact (log-odds)  |  Towards ASD →',
+                                color: '#94a3b8',
+                                font: { family: 'Inter', size: 10 }
+                            },
+                            grid: {
+                                color: (context) => (
+                                    context.tick && context.tick.value === 0
+                                        ? 'rgba(248, 250, 252, 0.5)'
+                                        : 'rgba(255, 255, 255, 0.06)'
+                                ),
+                                lineWidth: (context) => (
+                                    context.tick && context.tick.value === 0 ? 1.5 : 1
+                                )
+                            },
                             ticks: { color: '#94a3b8' }
                         },
                         y: {
                             grid: { display: false },
+                            border: { display: false },
                             ticks: { color: '#f8fafc', font: { family: 'Inter', size: 11 } }
                         }
                     }
@@ -185,20 +265,25 @@ document.addEventListener('DOMContentLoaded', () => {
             
         } else {
             xaiContainer.classList.add('hidden');
-            if (document.getElementById('rep-factors')) {
-                document.getElementById('rep-factors').innerHTML = '<li>No specific dominant factors identified outside normal ranges.</li>';
+            const repFactors = document.getElementById('rep-factors');
+            if (repFactors) {
+                repFactors.textContent = '';
+                const emptyLi = document.createElement('li');
+                emptyLi.textContent = 'No specific dominant factors identified outside normal ranges.';
+                repFactors.appendChild(emptyLi);
             }
         }
 
 
         // Populate Medical Report Template
+        const modelConfidence = isPositive ? prob : (100 - prob);
         document.getElementById('report-date').textContent = new Date().toLocaleDateString();
         document.getElementById('rep-sex').textContent = formData.sex === 'm' ? 'Male' : 'Female';
         document.getElementById('rep-jaundice').textContent = formData.jaundice === 'yes' ? 'Yes' : 'No';
         document.getElementById('rep-family').textContent = formData.family_asd === 'yes' ? 'Positive (Yes)' : 'None reported (No)';
         document.getElementById('rep-prediction').textContent = isPositive ? 'ASD Characteristics Detected' : 'No ASD Characteristics Detected';
         document.getElementById('rep-prediction').style.color = isPositive ? '#ef4444' : '#10b981';
-        document.getElementById('rep-confidence').textContent = `${Math.round(prob)}%`;
+        document.getElementById('rep-confidence').textContent = `${Math.round(modelConfidence)}%`;
         
         // Populate Behaviors Table
         const obsTable = document.getElementById('rep-behavioral');

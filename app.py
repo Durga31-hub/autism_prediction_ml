@@ -23,26 +23,58 @@ feature_names = joblib.load(FEATURES_PATH)
 @app.route('/predict', methods=['POST'])
 def predict():
     try:
-        data = request.get_json()
-        
-        # Prepare input data
-        # Data should come as a dictionary with feature names as keys
-        input_df = pd.DataFrame([data])
-        
-        # Ensure column order matches training
-        input_df = input_df[feature_names]
-        
-        # Encode categorical features if they are passed as strings
-        for col, encoder in encoders.items():
-            if col in input_df.columns and col != 'class':
-                # Convert to string if it's not already
-                val = str(input_df[col].iloc[0]).lower()
-                # Use encoder to transform
-                try:
-                    input_df[col] = encoder.transform([val])
-                except ValueError:
-                    # If value not seen in training, default to first class or handle error
-                    input_df[col] = 0 
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({
+                'success': False,
+                'error': 'Request body must be a valid JSON object.'
+            }), 400
+
+        missing_features = [col for col in feature_names if col not in data]
+        if missing_features:
+            return jsonify({
+                'success': False,
+                'error': f"Missing required features: {', '.join(missing_features)}"
+            }), 400
+
+        binary_features = {f'a{i}' for i in range(1, 11)}
+        prepared_data = {}
+
+        for col in feature_names:
+            raw_val = data[col]
+
+            if col in encoders and col != 'class':
+                encoder = encoders[col]
+                allowed_map = {str(c).lower(): c for c in encoder.classes_}
+                allowed_display = ', '.join(sorted(allowed_map.keys()))
+
+                if not isinstance(raw_val, str):
+                    return jsonify({
+                        'success': False,
+                        'error': f"Invalid value for '{col}'. Allowed values: {allowed_display}."
+                    }), 400
+
+                normalized_val = raw_val.strip().lower()
+                if normalized_val not in allowed_map:
+                    return jsonify({
+                        'success': False,
+                        'error': f"Invalid value for '{col}': '{raw_val}'. Allowed values: {allowed_display}."
+                    }), 400
+
+                prepared_data[col] = int(encoder.transform([allowed_map[normalized_val]])[0])
+            elif col in binary_features:
+                if isinstance(raw_val, bool) or not isinstance(raw_val, int) or raw_val not in (0, 1):
+                    return jsonify({
+                        'success': False,
+                        'error': f"Invalid value for '{col}': expected binary integer 0 or 1."
+                    }), 400
+
+                prepared_data[col] = raw_val
+            else:
+                prepared_data[col] = raw_val
+
+        # Prepare input data with column order matching training
+        input_df = pd.DataFrame([prepared_data], columns=feature_names)
 
         # Make prediction
         prediction = model.predict(input_df)[0]
@@ -108,23 +140,28 @@ def predict():
         })
 
 
-    except Exception as e:
+    except Exception:
+        app.logger.exception('Unexpected error during prediction')
         return jsonify({
             'success': False,
-            'error': str(e)
-        }), 400
+            'error': 'An internal server error occurred.'
+        }), 500
 
 @app.route('/health', methods=['GET'])
 def health():
     return jsonify({'status': 'healthy'})
 
 @app.route('/')
-def index():
+def home():
     return send_from_directory('.', 'index.html')
 
-@app.route('/<path:path>')
-def static_files(path):
-    return send_from_directory('.', path)
+@app.route('/style.css')
+def serve_css():
+    return send_from_directory('.', 'style.css')
+
+@app.route('/script.js')
+def serve_js():
+    return send_from_directory('.', 'script.js')
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
